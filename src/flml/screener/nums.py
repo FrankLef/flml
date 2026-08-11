@@ -2,8 +2,8 @@ import polars as pl
 import polars.selectors as cs
 from typing import Final
 
-# from great_tables import GT, loc as gt_loc, style as gt_style
-from great_tables import GT
+from great_tables import GT, loc as gt_loc, style as gt_style
+# from great_tables import GT, loc as gt_loc
 # from rich import print as rprint
 # from rich.pretty import pprint as rpprint
 
@@ -14,7 +14,7 @@ class NumsScreener(Screener):
     def __init__(self, name: str, data: pl.DataFrame) -> None:
         super().__init__(name=name)
         self.data = data
-        self.nums = self.get_nums()
+        self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
         self.summ = pl.DataFrame()
         self.nzv_tol = 0.05
@@ -26,17 +26,22 @@ class NumsScreener(Screener):
 
     @property
     def tabl(self) -> GT:
-        tabl = self.create_gt()
+        tabl = self.create_tabl()
         return tabl
 
-    def get_nums(self) -> list[str]:
-        nums = self.data.select(cs.numeric()).columns
-        if not nums:
+    @property
+    def screened_cols(self) -> list[str]:
+        cols = self.summ.filter(pl.col("OOT")).get_column("variable").to_list()
+        return cols
+
+    def select_cols(self) -> list[str]:
+        cols = self.data.select(cs.numeric()).columns
+        if not cols:
             raise ValueError("No numeric columns found in data.")
-        return nums
+        return cols
 
     def select_data(self) -> pl.DataFrame:
-        data_sel = self.data.select(self.nums)
+        data_sel = self.data.select(self.cols_sel)
         if data_sel.is_empty():
             raise ValueError("The data is empty.")
         return data_sel
@@ -52,8 +57,8 @@ class NumsScreener(Screener):
         specs = {
             "mean": pl.all().mean().round(3),
             "std": pl.all().std().round(3),
-            "median": pl.all().median().round(3),
-            "mad": (pl.all() - pl.all().median()).abs().median().round(3),
+            # "median": pl.all().median().round(3),
+            # "mad": (pl.all() - pl.all().median()).abs().median().round(3),
         }
         dfs = []
         for name, expr in specs.items():
@@ -72,7 +77,7 @@ class NumsScreener(Screener):
         summ_df = summ_df.with_columns(
             [
                 (pl.col("std") / pl.col("mean")).round(2).alias("cv"),
-                (pl.col("mad") / pl.col("median")).round(2).alias("rcv"),
+                # (pl.col("mad") / pl.col("median")).round(2).alias("rcv"),
             ]
         )
         return summ_df
@@ -88,21 +93,26 @@ class NumsScreener(Screener):
         )
         return summ
 
-    def create_gt(self) -> GT:
+    def create_tabl(self) -> GT:
         summ = self.summ
-        stats_cols = ["mean", "std", "median", "mad", "cv", "rcv"]
+        stats_cols = summ.select(cs.numeric()).columns
+        subtitle = f"{summ.height} columns analysed"
         tabl = (
             GT(summ)
-            .tab_header(
-                title=self.title,
-                subtitle="Subtitle TODO",
-            )
+            .tab_header(title=self.title, subtitle=subtitle)
             .tab_stub(rowname_col="variable")
-            # Organize columns under a collective spanner header
-            .tab_spanner(
-                label="Statistics",
-                columns=stats_cols,
+            .tab_spanner(label="Statistics", columns=stats_cols)
+            .tab_footnote(
+                footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
+                locations=gt_loc.column_labels(columns="OOT"),
+            )
+            .tab_style(
+                # Define the visual style (red background color)
+                style=gt_style.fill(color="mistyrose"),
+                # Target specific cells matching the condition
+                locations=gt_loc.body(columns="cv", rows=pl.col("cv").le(self.nzv_tol)),
             )
             .opt_stylize(style=2, color="green")
         )
+
         return tabl

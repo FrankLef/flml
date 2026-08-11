@@ -10,6 +10,7 @@ dependencies = [
     "polars>=1.42.0",
     "numpy>=2.3.4",
     "openpyxl>=3.1.5",
+    "great-tables>=0.23.0",
     "SQLAlchemy>=2.0.0",
     "sqlalchemy-access>=2.0.2",
     "sqlalchemy-utils>=0.42.1",
