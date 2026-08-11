@@ -1,19 +1,22 @@
 import polars as pl
 import polars.selectors as cs
 from typing import Final
-from rich import print as rprint
-from rich.pretty import pprint as rpprint
+
+# from great_tables import GT, loc as gt_loc, style as gt_style
+from great_tables import GT
+# from rich import print as rprint
+# from rich.pretty import pprint as rpprint
 
 from .base import Screener
 
 
 class NumsScreener(Screener):
-    def __init__(self, data: pl.DataFrame) -> None:
+    def __init__(self, name: str, data: pl.DataFrame) -> None:
+        super().__init__(name=name)
         self.data = data
-        self.nums = data.select(cs.numeric()).columns
-        self.data_sel = self.data.select(self.nums)
+        self.nums = self.get_nums()
+        self.data_sel = self.select_data()
         self.summ = pl.DataFrame()
-        self.title = "Screen summary for numeric columns."
         self.nzv_tol = 0.05
 
     def __repr__(self) -> str:
@@ -21,26 +24,44 @@ class NumsScreener(Screener):
         msg: str = f"NumsScreener(data={self.data.shape})"
         return msg
 
+    @property
+    def tabl(self) -> GT:
+        tabl = self.create_gt()
+        return tabl
+
+    def get_nums(self) -> list[str]:
+        nums = self.data.select(cs.numeric()).columns
+        if not nums:
+            raise ValueError("No numeric columns found in data.")
+        return nums
+
+    def select_data(self) -> pl.DataFrame:
+        data_sel = self.data.select(self.nums)
+        if data_sel.is_empty():
+            raise ValueError("The data is empty.")
+        return data_sel
+
     def execute(self) -> None:
+        self.summ = self.create_summary()
+        self.summ = self.out_of_tolerance()
+
+    def create_summary(self) -> pl.DataFrame:
         STAT: Final[str] = "stat"
-        df = self.data_sel
-        mean_df = df.select(pl.all().mean().round(3)).with_columns(
-            pl.lit("mean").alias(STAT)
-        )
-        std_df = df.select(pl.all().std().round(3)).with_columns(
-            stat=pl.lit("std").alias(STAT)
-        )
-        median_df = df.select(pl.all().median().round(3)).with_columns(
-            pl.lit("median").alias(STAT)
-        )
+        data = self.data_sel
 
-        mad_df = df.select(
-            (pl.all() - pl.all().median()).abs().median().round(3)
-        ).with_columns(pl.lit("mad").alias(STAT))
+        specs = {
+            "mean": pl.all().mean().round(3),
+            "std": pl.all().std().round(3),
+            "median": pl.all().median().round(3),
+            "mad": (pl.all() - pl.all().median()).abs().median().round(3),
+        }
+        dfs = []
+        for name, expr in specs.items():
+            df = data.select(expr).with_columns(pl.lit(name).alias(STAT))
+            dfs.append(df)
+        stacked_dfs = pl.concat(dfs, how="vertical")
 
-        all_dfs = pl.concat([mean_df, median_df, std_df, mad_df], how="vertical")
-
-        summ_df = all_dfs.unpivot(
+        summ_df = stacked_dfs.unpivot(
             on=None, index=STAT, variable_name="variable", value_name="value"
         ).pivot(
             on=STAT,
@@ -54,9 +75,34 @@ class NumsScreener(Screener):
                 (pl.col("mad") / pl.col("median")).round(2).alias("rcv"),
             ]
         )
-        self.summ = summ_df
+        return summ_df
 
-    def print(self) -> None:
-        with pl.Config(tbl_rows=-1, tbl_cols=-1):
-            rprint(self.title)
-            rpprint(self.summ)
+    def out_of_tolerance(self) -> pl.DataFrame:
+        summ = self.summ
+        tol = self.nzv_tol
+        summ = summ.with_columns(
+            pl.when(pl.col("cv").is_not_nan())
+            .then(pl.col("cv").le(tol))
+            .otherwise(pl.col("std").le(tol))
+            .alias("OOT")
+        )
+        return summ
+
+    def create_gt(self) -> GT:
+        summ = self.summ
+        stats_cols = ["mean", "std", "median", "mad", "cv", "rcv"]
+        tabl = (
+            GT(summ)
+            .tab_header(
+                title=self.title,
+                subtitle="Subtitle TODO",
+            )
+            .tab_stub(rowname_col="variable")
+            # Organize columns under a collective spanner header
+            .tab_spanner(
+                label="Statistics",
+                columns=stats_cols,
+            )
+            .opt_stylize(style=2, color="green")
+        )
+        return tabl
