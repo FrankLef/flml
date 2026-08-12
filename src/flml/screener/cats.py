@@ -27,6 +27,10 @@ class CatsScreener(Screener):
         tabl = self.create_tabl()
         return tabl
 
+    @property
+    def screened_cols(self) -> dict[str, list[str]]:
+        return self._main_cats
+
     def select_cols(self) -> list[str]:
         cols = self.data.select(cs.string() | cs.categorical()).columns
         if not cols:
@@ -67,7 +71,7 @@ class CatsScreener(Screener):
             )
             main_cats[col] = cat_metrics["main_cats"]
         summ_df = pl.DataFrame(metrics)
-
+        self._main_cats = main_cats
         return summ_df
 
     def cat_metrics(self, cat_var: str) -> dict[str, Any]:
