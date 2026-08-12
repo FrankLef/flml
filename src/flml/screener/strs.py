@@ -3,9 +3,6 @@ import polars.selectors as cs
 from typing import Any
 
 from great_tables import GT, loc as gt_loc, style as gt_style
-# from great_tables import GT, loc as gt_loc
-# from rich import print as rprint
-# from rich.pretty import pprint as rpprint
 
 from .base import Screener
 
@@ -52,7 +49,6 @@ class StrsScreener(Screener):
         self.summ = self.out_of_tolerance()
 
     def create_summary(self) -> pl.DataFrame:
-        # STAT: Final[str] = "stat"
         data = self.data_sel
 
         def get_top_freq(col: str):

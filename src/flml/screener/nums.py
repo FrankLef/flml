@@ -3,9 +3,6 @@ import polars.selectors as cs
 from typing import Final
 
 from great_tables import GT, loc as gt_loc, style as gt_style
-# from great_tables import GT, loc as gt_loc
-# from rich import print as rprint
-# from rich.pretty import pprint as rpprint
 
 from .base import Screener
 
