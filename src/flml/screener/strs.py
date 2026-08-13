@@ -98,6 +98,10 @@ class StrsScreener(Screener):
             }
             vals.append(val)
         summ = pl.from_dicts(vals)
+        summ = self.add_cols_to_summ(summ)
+        return summ
+
+    def add_cols_to_summ(self, summ: pl.DataFrame) -> pl.DataFrame:
         summ = summ.with_columns(
             pl.when(pl.col(SECOND_FREQ).ge(0.0001))
             .then((pl.col(MOST_FREQ) / pl.col(SECOND_FREQ)).round(1))

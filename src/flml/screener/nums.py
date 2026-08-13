@@ -69,7 +69,7 @@ class NumsScreener(Screener):
             dfs.append(df)
         stacked_dfs = pl.concat(dfs, how="vertical")
 
-        summ_df = stacked_dfs.unpivot(
+        summ = stacked_dfs.unpivot(
             on=None, index=STAT, variable_name=VARIABLE, value_name=VALUE
         ).pivot(
             on=STAT,
@@ -77,13 +77,17 @@ class NumsScreener(Screener):
             index=VARIABLE,
         )
 
-        summ_df = summ_df.with_columns(
+        summ = self.add_cols_to_summ(summ)
+        return summ
+
+    def add_cols_to_summ(self, summ: pl.DataFrame) -> pl.DataFrame:
+        summ = summ.with_columns(
             [
                 (pl.col(STD) / pl.col(MEAN)).round(2).alias(CV),
                 # (pl.col("mad") / pl.col("median")).round(2).alias("rcv"),
             ]
         )
-        return summ_df
+        return summ
 
     def out_of_tolerance(self) -> pl.DataFrame:
         summ = self._summ

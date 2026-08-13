@@ -1,26 +1,36 @@
 import polars as pl
 import polars.selectors as cs
 from typing import Final
-from great_tables import GT, loc as loc, style as style
-from scipy import stats
+from great_tables import GT, loc
+from scipy.stats import chi2, gstd, skew
 
 from .base import Surveyor
 
 MISS: Final[str] = "missing"
+NPOS: Final[str] = "notpos"
 MEDIAN: Final[str] = "median"
 SCALED_MAD: Final[str] = "mad"
+GSTD: Final[str] = "gstd"  # geometric standard deviation
+SKEWNESS: Final[str] = "skew"
 RCV: Final[str] = "rcv"
 VARIABLE: Final[str] = "variable"
 SCALE_FACTOR: Final[float] = 1.4826
+MIN_BOUND: Final[str] = "min"
+MAX_BOUND: Final[str] = "max"
 LWR_BOUND: Final[str] = "lwr_bound"
 UPR_BOUND: Final[str] = "upr_bound"
+LWR_FENCE: Final[str] = "lwr_fence"
+UPR_FENCE: Final[str] = "upr_fence"
 
 
 class AmtsSurveyor(Surveyor):
-    def __init__(self, name: str, data: pl.DataFrame, alpha: float = 0.10) -> None:
+    def __init__(
+        self, name: str, data: pl.DataFrame, alpha: float = 0.10, kgstd: float = 1.5
+    ) -> None:
         super().__init__(name=name)
         self.data = data
         self.alpha = alpha
+        self.kgstd = kgstd
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
 
@@ -58,13 +68,15 @@ class AmtsSurveyor(Surveyor):
 
         specs = {
             MISS: (pl.all().is_null() | pl.all().is_nan()).sum().cast(pl.Float64),
-            # MEAN: pl.all().mean().round(3),
+            NPOS: pl.all().le(0).sum().cast(pl.Float64),
             # STD: pl.all().std().round(3),
             MEDIAN: pl.all().median().round(3),
             SCALED_MAD: (SCALE_FACTOR * (pl.all() - pl.all().median()))
             .abs()
             .median()
             .round(3),
+            # GSTD: gstd(pl.all())filter().round(2),
+            # SKEWNESS: skew(pl.all()).round(2),
         }
         dfs = []
         for name, expr in specs.items():
@@ -72,7 +84,7 @@ class AmtsSurveyor(Surveyor):
             dfs.append(df)
         stacked_dfs = pl.concat(dfs, how="vertical")
 
-        summ_df = stacked_dfs.unpivot(
+        summ = stacked_dfs.unpivot(
             on=None, index=STAT, variable_name=VARIABLE, value_name=VALUE
         ).pivot(
             on=STAT,
@@ -80,14 +92,43 @@ class AmtsSurveyor(Surveyor):
             index=VARIABLE,
         )
 
-        summ_df = summ_df.with_columns(
+        stats_df = self.calc_stats(data)
+        summ = summ.join(stats_df, on=VARIABLE, how="inner")
+        summ = self.add_cols_to_summ(summ)
+
+        return summ
+
+    def calc_stats(self, data: pl.DataFrame) -> pl.DataFrame:
+        vals = []
+        for var in data.columns:
+            # NOTE: gt(0) discard automatically the NaN and nulls
+            values = data.filter(pl.col(var).gt(0)).get_column(var)
+            gstd_val = round(gstd(values), 2)
+            skew_val = round(skew(values), 1)
+
+            min_val = round(min(values), 3) if len(values) != 0 else float("NaN")
+            max_val = round(max(values), 3) if len(values) != 0 else float("NaN")
+            out = {
+                VARIABLE: var,
+                MIN_BOUND: min_val,
+                MAX_BOUND: max_val,
+                GSTD: gstd_val,
+                SKEWNESS: skew_val,
+            }
+            vals.append(out)
+
+        df = pl.from_dicts(vals)
+        return df
+
+    def add_cols_to_summ(self, summ: pl.DataFrame) -> pl.DataFrame:
+        summ = summ.with_columns(
             [
                 # (pl.col(STD) / pl.col(MEAN)).round(2).alias(CV),
                 (pl.col(SCALED_MAD) / pl.col(MEDIAN)).round(2).alias(RCV),
             ]
         )
 
-        summ_df = summ_df.with_columns(
+        summ = summ.with_columns(
             pl.struct([SCALED_MAD, MEDIAN])
             .map_elements(
                 lambda x: round(
@@ -101,7 +142,7 @@ class AmtsSurveyor(Surveyor):
             .alias(LWR_BOUND)
         )
 
-        summ_df = summ_df.with_columns(
+        summ = summ.with_columns(
             pl.struct([SCALED_MAD, MEDIAN])
             .map_elements(
                 lambda x: round(
@@ -115,16 +156,26 @@ class AmtsSurveyor(Surveyor):
             .alias(UPR_BOUND)
         )
 
-        return summ_df
+        summ = summ.with_columns(
+            [
+                (pl.col(MEDIAN) / (pl.col(GSTD) ** self.kgstd))
+                .round(2)
+                .alias(LWR_FENCE),
+                (pl.col(MEDIAN) * (pl.col(GSTD) ** self.kgstd))
+                .round(2)
+                .alias(UPR_FENCE),
+            ]
+        )
+        return summ
 
     def Chi2_bounds(
         self, alpha, median: float, scaled_mad: float
     ) -> tuple[float, float]:
-        LWR_BOUND = stats.chi2.ppf(alpha / 2, df=1) ** 0.5
-        UPR_BOUND = stats.chi2.ppf(1 - (alpha / 2), df=1) ** 0.5
-        lwr: float = LWR_BOUND * scaled_mad - median
-        upr: float = UPR_BOUND * scaled_mad + median
-        out: tuple[float, float] = (lwr, upr)
+        lwr_chi = chi2.ppf(alpha / 2, df=1) ** 0.5
+        upr_chi = chi2.ppf(1 - (alpha / 2), df=1) ** 0.5
+        lwr_bound = lwr_chi * scaled_mad - median
+        upr_bound = upr_chi * scaled_mad + median
+        out: tuple[float, float] = (lwr_bound, upr_bound)
         return out
 
     def create_tabl(self) -> GT:
@@ -134,8 +185,12 @@ class AmtsSurveyor(Surveyor):
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
             .tab_stub(rowname_col=VARIABLE)
-            .tab_spanner(label="Statistics", columns=[MEDIAN, SCALED_MAD, RCV])
+            .tab_spanner(
+                label="Statistics", columns=[MEDIAN, SCALED_MAD, RCV, SKEWNESS, GSTD]
+            )
             .tab_spanner(label="Bounds", columns=[LWR_BOUND, UPR_BOUND])
+            .tab_spanner(label="Min/Max", columns=[MIN_BOUND, MAX_BOUND])
+            .tab_spanner(label="Fences", columns=[LWR_FENCE, UPR_FENCE])
             .tab_footnote(
                 footnote=f"MAD adjusted by scale factor {SCALE_FACTOR}",
                 locations=loc.column_labels(columns=[SCALED_MAD, RCV]),
@@ -143,6 +198,10 @@ class AmtsSurveyor(Surveyor):
             .tab_footnote(
                 footnote=f"alpha = {self.alpha / 2}, {1 - self.alpha / 2}",
                 locations=loc.column_labels(columns=[LWR_BOUND, UPR_BOUND]),
+            )
+            .tab_footnote(
+                footnote=f"geom. std factor = {self.kgstd}",
+                locations=loc.column_labels(columns=[LWR_FENCE, UPR_FENCE]),
             )
             .opt_stylize(style=6, color="green")
         )
