@@ -156,7 +156,9 @@ class FeatsScreener(Screener):
                 footnote=f"Correlation tolerance: {self.corr_tol}",
                 locations=gt_loc.column_labels(columns=CORR),
             )
-            .tab_source_note(html("<p>Analysis performed by <i>feature-engine</i></p>"))
+            .tab_source_note(
+                html("<p>Analysis performed by <code>feature-engine</code></p>")
+            )
             .sub_values(columns=[CONST, QUASICONST], values=False, replacement="-")
             .sub_zero(columns=[DUPL, CORR], zero_text="-")
             .tab_style(
