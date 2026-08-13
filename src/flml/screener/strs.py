@@ -28,7 +28,7 @@ class StrsScreener(Screener):
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
-        msg: str = f"StrsScreener(data={self.data.shape})"
+        msg: str = f"StrsScreener(data={self.data.shape}, freq_tol={self.freq_tol}, uniq_tol={self.uniq_tol})"
         return msg
 
     @property
@@ -135,6 +135,7 @@ class StrsScreener(Screener):
                 footnote="Excluding null values.",
                 locations=gt_loc.column_labels(columns=["nvalid", "nuniq"]),
             )
+            .sub_values(columns=OOT, values=False, replacement="-")
             .tab_style(
                 style=gt_style.fill(color=a_color),
                 locations=gt_loc.body(

@@ -7,6 +7,9 @@ from .base import Screener
 
 VARIABLE: Final[str] = "variable"
 OOT: Final[str] = "OOT"
+MEAN: Final[str] = "mean"
+STD: Final[str] = "std"
+CV: Final[str] = "cv"
 
 
 class NumsScreener(Screener):
@@ -20,7 +23,7 @@ class NumsScreener(Screener):
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
-        msg: str = f"NumsScreener(data={self.data.shape})"
+        msg: str = f"NumsScreener(data={self.data.shape}, nzv_tol={self.nzv_tol})"
         return msg
 
     @property
@@ -54,8 +57,8 @@ class NumsScreener(Screener):
         data = self.data_sel
 
         specs = {
-            "mean": pl.all().mean().round(3),
-            "std": pl.all().std().round(3),
+            MEAN: pl.all().mean().round(3),
+            STD: pl.all().std().round(3),
             # "median": pl.all().median().round(3),
             # "mad": (pl.all() - pl.all().median()).abs().median().round(3),
         }
@@ -75,7 +78,7 @@ class NumsScreener(Screener):
 
         summ_df = summ_df.with_columns(
             [
-                (pl.col("std") / pl.col("mean")).round(2).alias("cv"),
+                (pl.col(STD) / pl.col(MEAN)).round(2).alias(CV),
                 # (pl.col("mad") / pl.col("median")).round(2).alias("rcv"),
             ]
         )
@@ -85,9 +88,9 @@ class NumsScreener(Screener):
         summ = self.summ
         tol = self.nzv_tol
         summ = summ.with_columns(
-            pl.when(pl.col("cv").is_not_nan())
-            .then(pl.col("cv").le(tol))
-            .otherwise(pl.col("std").le(tol))
+            pl.when(pl.col(CV).is_not_nan())
+            .then(pl.col(CV).le(tol))
+            .otherwise(pl.col(STD).le(tol))
             .alias(OOT)
         )
         return summ
@@ -106,11 +109,12 @@ class NumsScreener(Screener):
                 footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
                 locations=gt_loc.column_labels(columns=OOT),
             )
+            .sub_values(columns=OOT, values=False, replacement="-")
             .tab_style(
                 # Define the visual style (red background color)
                 style=gt_style.fill(color=a_color),
                 # Target specific cells matching the condition
-                locations=gt_loc.body(columns="cv", rows=pl.col("cv").le(self.nzv_tol)),
+                locations=gt_loc.body(columns=CV, rows=pl.col(CV).le(self.nzv_tol)),
             )
             .tab_style(
                 style=gt_style.fill(color=a_color),

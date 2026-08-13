@@ -1,11 +1,14 @@
 import polars as pl
+import polars.selectors as cs
+import pandas as pd
 from typing import Any, Final
-from great_tables import GT, loc as gt_loc, style as gt_style
+from great_tables import GT, loc as gt_loc, style as gt_style, html
 from feature_engine.selection import (
     DropConstantFeatures,
     DropDuplicateFeatures,
     DropCorrelatedFeatures,
 )
+from feature_engine.encoding import CountFrequencyEncoder
 
 from .base import Screener
 
@@ -34,7 +37,7 @@ class FeatsScreener(Screener):
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
-        msg: str = f"FeatsScreener(data={self.data.shape})"
+        msg: str = f"FeatsScreener(data={self.data.shape}, const_tol={self.const_tol}, quasiconst_tol={self.quasiconst_tol}, corr-tol={self.corr_tol})"
         return msg
 
     @property
@@ -49,8 +52,21 @@ class FeatsScreener(Screener):
     def execute(self) -> None:
         self.summ = self.create_summary()
 
+    def encode_freq(self, data: pl.DataFrame) -> pd.DataFrame:
+        cat_cols: list[str | int] = self.data.select(
+            cs.string() | cs.categorical()
+        ).columns  # type: ignore
+        df = data.to_pandas()
+        cf = CountFrequencyEncoder(
+            encoding_method="count",
+            variables=cat_cols,
+            missing_values="ignore",
+        )
+        enc_df = cf.fit_transform(df)
+        return enc_df
+
     def screen_cols(self) -> dict[str, Any]:
-        data = self.data.to_pandas()
+        data = self.encode_freq(self.data)
 
         specs: dict[str, float] = {
             CONST: self.const_tol,
@@ -101,7 +117,6 @@ class FeatsScreener(Screener):
             )
 
         for i, vals in enumerate(screened_cols[CORR], start=1):
-            # breakpoint()
             summ = summ.with_columns(
                 pl.when(pl.col(VARIABLE).is_in(list(vals)))
                 .then(pl.lit(i))
@@ -109,45 +124,57 @@ class FeatsScreener(Screener):
                 .alias(CORR)
             )
 
+        summ = summ.sort(
+            (DUPL, CORR, CONST, QUASICONST, VARIABLE),
+            descending=[True, True, True, True, False],
+        )
         return summ
 
     def create_tabl(self) -> GT:
         summ = self.summ
+        summ_filtered = summ.filter(
+            pl.col(CONST).eq(True)
+            | pl.col(QUASICONST).eq(True)
+            | pl.col(DUPL).ne(0)
+            | pl.col(CORR).ne(0)
+        )
         a_color = "pink"
-        # stats_cols = summ.select(cs.numeric()).columns
-        subtitle = f"{summ.height} columns analysed"
+        subtitle = f"{summ.height} columns analysed, {summ_filtered.height} retained"
         tabl = (
-            GT(summ)
+            GT(summ_filtered)
             .tab_header(title=self.title, subtitle=subtitle)
             .tab_stub(rowname_col=VARIABLE)
-            # .tab_footnote(
-            #     footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
-            #     locations=gt_loc.column_labels(columns="OOT"),
-            # )
+            .tab_footnote(
+                footnote=f"Constant tolerance: {self.const_tol}",
+                locations=gt_loc.column_labels(columns=CONST),
+            )
+            .tab_footnote(
+                footnote=f"Quasi-constant tolerance: {self.quasiconst_tol}",
+                locations=gt_loc.column_labels(columns=QUASICONST),
+            )
+            .tab_footnote(
+                footnote=f"Correlation tolerance: {self.corr_tol}",
+                locations=gt_loc.column_labels(columns=CORR),
+            )
+            .tab_source_note(html("<p>Analysis performed by <i>feature-engine</i></p>"))
+            .sub_values(columns=[CONST, QUASICONST], values=False, replacement="-")
+            .sub_zero(columns=[DUPL, CORR], zero_text="-")
             .tab_style(
-                # Define the visual style (red background color)
                 style=gt_style.fill(color=a_color),
-                # Target specific cells matching the condition
                 locations=gt_loc.body(columns=CONST, rows=pl.col(CONST).eq(True)),
             )
             .tab_style(
-                # Define the visual style (red background color)
                 style=gt_style.fill(color=a_color),
-                # Target specific cells matching the condition
                 locations=gt_loc.body(
                     columns=QUASICONST, rows=pl.col(QUASICONST).eq(True)
                 ),
             )
             .tab_style(
-                # Define the visual style (red background color)
                 style=gt_style.fill(color=a_color),
-                # Target specific cells matching the condition
                 locations=gt_loc.body(columns=DUPL, rows=pl.col(DUPL).ne(0)),
             )
             .tab_style(
-                # Define the visual style (red background color)
                 style=gt_style.fill(color=a_color),
-                # Target specific cells matching the condition
                 locations=gt_loc.body(columns=CORR, rows=pl.col(CORR).ne(0)),
             )
             .opt_stylize(style=2, color="red")

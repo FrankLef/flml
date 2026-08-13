@@ -32,7 +32,7 @@ class CatsScreener(Screener):
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
-        msg: str = f"CatsScreener(data={self.data.shape})"
+        msg: str = f"CatsScreener(data={self.data.shape}, target_var={self.target_var!r}, target_tol={self.target_tol})"
         return msg
 
     @property
@@ -88,7 +88,6 @@ class CatsScreener(Screener):
     def cat_metrics(self, cat_var: str) -> dict[str, Any]:
         target_var = self.target_var
         target_tol = self.target_tol
-        # raw_data = data.select([cat_var, target_var]).drop_nulls()
         raw_data = self.data_sel.drop_nulls()
         grouped_df = (
             raw_data.group_by(cat_var)
@@ -142,6 +141,10 @@ class CatsScreener(Screener):
             .tab_spanner(label="Categories", columns=[NCATS, NCATS_PCT])
             .tab_spanner(label="Rows", columns=[NROWS, NROWS_PCT])
             .tab_spanner(label="Target", columns=[TARGET_MEAN, TARGET_PCT])
+            .tab_footnote(
+                footnote=f"Target tolerance: {self.target_tol}",
+                locations=loc.column_labels(columns=TARGET_PCT),
+            )
             .tab_style(
                 style=style.text(weight="bold"),
                 locations=loc.body(columns=[NCATS_PCT, NROWS_PCT, TARGET_PCT]),
