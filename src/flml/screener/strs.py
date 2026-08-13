@@ -11,14 +11,20 @@ OOT: Final[str] = "OOT"
 
 
 class StrsScreener(Screener):
-    def __init__(self, name: str, data: pl.DataFrame) -> None:
+    def __init__(
+        self,
+        name: str,
+        data: pl.DataFrame,
+        freq_tol: float = 95 / 5,
+        uniq_tol: float = 0.05,
+    ) -> None:
         super().__init__(name=name)
         self.data = data
+        self.freq_tol = freq_tol
+        self.uniq_tol = uniq_tol
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
         self.summ = pl.DataFrame()
-        self.freq_tol = 95 / 5
-        self.uniq_tol = 0.05
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)

@@ -17,13 +17,20 @@ VARIABLE: Final[str] = "variable"
 
 
 class FeatsScreener(Screener):
-    def __init__(self, name: str, data: pl.DataFrame) -> None:
+    def __init__(
+        self,
+        name: str,
+        data: pl.DataFrame,
+        const_tol: float = 1,
+        quasiconst_tol: float = 0.9,
+        corr_tol: float = 0.9,
+    ) -> None:
         super().__init__(name=name)
         self.data = data
+        self.const_tol = const_tol
+        self.quasiconst_tol = quasiconst_tol
+        self.corr_tol = corr_tol
         self.summ: pl.DataFrame = pl.DataFrame()
-        self.const_tol: float = 1
-        self.quasiconst_tol: float = 0.9
-        self.corr_tol: float = 0.9
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)

@@ -19,14 +19,16 @@ VARIABLE: Final[str] = "variable"
 
 
 class CatsScreener(Screener):
-    def __init__(self, name: str, data: pl.DataFrame, target_var: str) -> None:
+    def __init__(
+        self, name: str, data: pl.DataFrame, target_var: str, target_tol: float = 0.90
+    ) -> None:
         super().__init__(name=name)
         self.data = data
         self.target_var = target_var
+        self.target_tol = target_tol
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
         self.summ = pl.DataFrame()
-        self.target_tol = 0.90
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)

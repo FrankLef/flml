@@ -10,13 +10,13 @@ OOT: Final[str] = "OOT"
 
 
 class NumsScreener(Screener):
-    def __init__(self, name: str, data: pl.DataFrame) -> None:
+    def __init__(self, name: str, data: pl.DataFrame, nzv_tol: float = 0.05) -> None:
         super().__init__(name=name)
         self.data = data
+        self.nzv_tol = nzv_tol
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
         self.summ = pl.DataFrame()
-        self.nzv_tol = 0.05
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
