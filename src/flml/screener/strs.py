@@ -125,7 +125,7 @@ class StrsScreener(Screener):
     def create_tabl(self) -> GT:
         summ = self.summ
         stats_cols = summ.select(cs.numeric()).columns
-        a_color = "pink"
+        fill_color = "pink"
         subtitle = f"{summ.height} columns analysed"
         tabl = (
             GT(summ)
@@ -158,18 +158,20 @@ class StrsScreener(Screener):
             )
             .sub_values(columns=OOT, values=False, replacement="-")
             .tab_style(
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(
                     columns=FREQ_RATIO, rows=pl.col(FREQ_RATIO).ge(self.freq_tol)
                 ),
             )
             .tab_style(
-                # Define the visual style (red background color)
-                style=gt_style.fill(color=a_color),
-                # Target specific cells matching the condition
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(
                     columns=UNIQ_PCT, rows=pl.col(UNIQ_PCT).le(self.uniq_tol)
                 ),
+            )
+            .tab_style(
+                style=gt_style.fill(color=fill_color),
+                locations=gt_loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
             )
             .opt_stylize(style=2, color="cyan")
         )

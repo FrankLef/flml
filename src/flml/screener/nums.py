@@ -98,7 +98,7 @@ class NumsScreener(Screener):
     def create_tabl(self) -> GT:
         summ = self.summ
         stats_cols = summ.select(cs.numeric()).columns
-        a_color = "pink"
+        fill_color = "pink"
         subtitle = f"{summ.height} columns analysed"
         tabl = (
             GT(summ)
@@ -112,12 +112,12 @@ class NumsScreener(Screener):
             .sub_values(columns=OOT, values=False, replacement="-")
             .tab_style(
                 # Define the visual style (red background color)
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 # Target specific cells matching the condition
                 locations=gt_loc.body(columns=CV, rows=pl.col(CV).le(self.nzv_tol)),
             )
             .tab_style(
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
             )
             .opt_stylize(style=2, color="green")

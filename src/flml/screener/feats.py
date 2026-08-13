@@ -141,7 +141,7 @@ class FeatsScreener(Screener):
         if summ_filtered.is_empty():
             msg: str = "The filtered summ is empty. No column retained by feature-selection. You should use the dataframe."
             raise ValueError(msg)
-        a_color = "pink"
+        fill_color = "pink"
         subtitle = f"{summ.height} columns analysed, {summ_filtered.height} retained"
         tabl = (
             GT(summ_filtered)
@@ -165,21 +165,21 @@ class FeatsScreener(Screener):
             .sub_values(columns=[CONST, QUASICONST], values=False, replacement="-")
             .sub_zero(columns=[DUPL, CORR], zero_text="-")
             .tab_style(
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(columns=CONST, rows=pl.col(CONST).eq(True)),
             )
             .tab_style(
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(
                     columns=QUASICONST, rows=pl.col(QUASICONST).eq(True)
                 ),
             )
             .tab_style(
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(columns=DUPL, rows=pl.col(DUPL).ne(0)),
             )
             .tab_style(
-                style=gt_style.fill(color=a_color),
+                style=gt_style.fill(color=fill_color),
                 locations=gt_loc.body(columns=CORR, rows=pl.col(CORR).ne(0)),
             )
             .opt_stylize(style=2, color="red")
