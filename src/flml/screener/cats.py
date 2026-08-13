@@ -28,12 +28,16 @@ class CatsScreener(Screener):
         self.target_tol = target_tol
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
-        self.summ = pl.DataFrame()
+        self._summ = pl.DataFrame()
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
         msg: str = f"CatsScreener(data={self.data.shape}, target_var={self.target_var!r}, target_tol={self.target_tol})"
         return msg
+
+    @property
+    def summ(self) -> pl.DataFrame:
+        return super()._summ
 
     @property
     def tabl(self) -> GT:
@@ -58,7 +62,7 @@ class CatsScreener(Screener):
         return data_sel
 
     def execute(self) -> None:
-        self.summ = self.create_summary()
+        self._summ = self.create_summary()
 
     def create_summary(self) -> pl.DataFrame:
         data = self.data_sel
@@ -131,7 +135,7 @@ class CatsScreener(Screener):
         return metrics
 
     def create_tabl(self) -> GT:
-        summ = self.summ
+        summ = self._summ
         subtitle = f"{summ.height} columns analysed"
         tabl = (
             GT(summ)

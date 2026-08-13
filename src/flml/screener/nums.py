@@ -1,7 +1,7 @@
 import polars as pl
 import polars.selectors as cs
 from typing import Final
-from great_tables import GT, loc as gt_loc, style as gt_style
+from great_tables import GT, loc, style
 
 from .base import Screener
 
@@ -19,12 +19,16 @@ class NumsScreener(Screener):
         self.nzv_tol = nzv_tol
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
-        self.summ = pl.DataFrame()
+        self._summ = pl.DataFrame()
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
         msg: str = f"NumsScreener(data={self.data.shape}, nzv_tol={self.nzv_tol})"
         return msg
+
+    @property
+    def summ(self) -> pl.DataFrame:
+        return super()._summ
 
     @property
     def tabl(self) -> GT:
@@ -33,7 +37,7 @@ class NumsScreener(Screener):
 
     @property
     def screened_cols(self) -> list[str]:
-        cols = self.summ.filter(pl.col(OOT)).get_column(VARIABLE).to_list()
+        cols = self._summ.filter(pl.col(OOT)).get_column(VARIABLE).to_list()
         return cols
 
     def select_cols(self) -> list[str]:
@@ -49,11 +53,12 @@ class NumsScreener(Screener):
         return data_sel
 
     def execute(self) -> None:
-        self.summ = self.create_summary()
-        self.summ = self.out_of_tolerance()
+        self._summ = self.create_summary()
+        self._summ = self.out_of_tolerance()
 
     def create_summary(self) -> pl.DataFrame:
-        STAT: Final[str] = "stat"
+        STAT: Final[str] = "stat_"
+        VALUE: Final[str] = "value_"
         data = self.data_sel
 
         specs = {
@@ -69,10 +74,10 @@ class NumsScreener(Screener):
         stacked_dfs = pl.concat(dfs, how="vertical")
 
         summ_df = stacked_dfs.unpivot(
-            on=None, index=STAT, variable_name=VARIABLE, value_name="value"
+            on=None, index=STAT, variable_name=VARIABLE, value_name=VALUE
         ).pivot(
             on=STAT,
-            values="value",
+            values=VALUE,
             index=VARIABLE,
         )
 
@@ -85,7 +90,7 @@ class NumsScreener(Screener):
         return summ_df
 
     def out_of_tolerance(self) -> pl.DataFrame:
-        summ = self.summ
+        summ = self._summ
         tol = self.nzv_tol
         summ = summ.with_columns(
             pl.when(pl.col(CV).is_not_nan())
@@ -96,7 +101,7 @@ class NumsScreener(Screener):
         return summ
 
     def create_tabl(self) -> GT:
-        summ = self.summ
+        summ = self._summ
         stats_cols = summ.select(cs.numeric()).columns
         fill_color = "pink"
         subtitle = f"{summ.height} columns analysed"
@@ -107,18 +112,16 @@ class NumsScreener(Screener):
             .tab_spanner(label="Statistics", columns=stats_cols)
             .tab_footnote(
                 footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
-                locations=gt_loc.column_labels(columns=OOT),
+                locations=loc.column_labels(columns=OOT),
             )
             .sub_values(columns=OOT, values=False, replacement="-")
             .tab_style(
-                # Define the visual style (red background color)
-                style=gt_style.fill(color=fill_color),
-                # Target specific cells matching the condition
-                locations=gt_loc.body(columns=CV, rows=pl.col(CV).le(self.nzv_tol)),
+                style=style.fill(color=fill_color),
+                locations=loc.body(columns=CV, rows=pl.col(CV).le(self.nzv_tol)),
             )
             .tab_style(
-                style=gt_style.fill(color=fill_color),
-                locations=gt_loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
+                style=style.fill(color=fill_color),
+                locations=loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
             )
             .opt_stylize(style=2, color="green")
         )

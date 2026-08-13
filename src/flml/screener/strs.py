@@ -31,12 +31,16 @@ class StrsScreener(Screener):
         self.uniq_tol = uniq_tol
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
-        self.summ = pl.DataFrame()
+        self._summ = pl.DataFrame()
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
         msg: str = f"StrsScreener(data={self.data.shape}, freq_tol={self.freq_tol}, uniq_tol={self.uniq_tol})"
         return msg
+
+    @property
+    def summ(self) -> pl.DataFrame:
+        return super()._summ
 
     @property
     def tabl(self) -> GT:
@@ -45,7 +49,7 @@ class StrsScreener(Screener):
 
     @property
     def screened_cols(self) -> list[str]:
-        cols = self.summ.filter(pl.col(OOT)).get_column(VARIABLE).to_list()
+        cols = self._summ.filter(pl.col(OOT)).get_column(VARIABLE).to_list()
         return cols
 
     def select_cols(self) -> list[str]:
@@ -61,8 +65,8 @@ class StrsScreener(Screener):
         return data_sel
 
     def execute(self) -> None:
-        self.summ = self.create_summary()
-        self.summ = self.out_of_tolerance()
+        self._summ = self.create_summary()
+        self._summ = self.out_of_tolerance()
 
     def create_summary(self) -> pl.DataFrame:
         data = self.data_sel
@@ -114,7 +118,7 @@ class StrsScreener(Screener):
         return summ
 
     def out_of_tolerance(self) -> pl.DataFrame:
-        summ = self.summ
+        summ = self._summ
         freq_tol = self.freq_tol
         uniq_tol = self.uniq_tol
         summ = summ.with_columns(
@@ -123,7 +127,7 @@ class StrsScreener(Screener):
         return summ
 
     def create_tabl(self) -> GT:
-        summ = self.summ
+        summ = self._summ
         stats_cols = summ.select(cs.numeric()).columns
         fill_color = "pink"
         subtitle = f"{summ.height} columns analysed"

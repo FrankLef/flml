@@ -33,12 +33,16 @@ class FeatsScreener(Screener):
         self.const_tol = const_tol
         self.quasiconst_tol = quasiconst_tol
         self.corr_tol = corr_tol
-        self.summ: pl.DataFrame = pl.DataFrame()
+        self._summ: pl.DataFrame = pl.DataFrame()
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
         msg: str = f"FeatsScreener(data={self.data.shape}, const_tol={self.const_tol}, quasiconst_tol={self.quasiconst_tol}, corr-tol={self.corr_tol})"
         return msg
+
+    @property
+    def summ(self) -> pl.DataFrame:
+        return super()._summ
 
     @property
     def tabl(self) -> GT:
@@ -50,7 +54,7 @@ class FeatsScreener(Screener):
         return self.screen_cols()
 
     def execute(self) -> None:
-        self.summ = self.create_summary()
+        self._summ = self.create_summary()
 
     def encode_freq(self, data: pl.DataFrame) -> pd.DataFrame:
         cat_cols: list[str | int] = self.data.select(
@@ -131,7 +135,7 @@ class FeatsScreener(Screener):
         return summ
 
     def create_tabl(self) -> GT:
-        summ = self.summ
+        summ = self._summ
         summ_filtered = summ.filter(
             pl.col(CONST).eq(True)
             | pl.col(QUASICONST).eq(True)

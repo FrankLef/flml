@@ -8,7 +8,7 @@ class Screener(ABC):
     def __init__(self, name: str) -> None:
         self.name = name
         self._title = ""
-        self.summ = pl.DataFrame()
+        self._summ = pl.DataFrame()
 
     @property
     def title(self) -> str:
@@ -29,4 +29,4 @@ class Screener(ABC):
     def print(self) -> None:
         rprint(self._title)
         with pl.Config(tbl_rows=-1, tbl_cols=-1):
-            rpprint(self.summ)
+            rpprint(self._summ)
