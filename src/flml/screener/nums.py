@@ -1,10 +1,12 @@
 import polars as pl
 import polars.selectors as cs
 from typing import Final
-
 from great_tables import GT, loc as gt_loc, style as gt_style
 
 from .base import Screener
+
+VARIABLE: Final[str] = "variable"
+OOT: Final[str] = "OOT"
 
 
 class NumsScreener(Screener):
@@ -28,7 +30,7 @@ class NumsScreener(Screener):
 
     @property
     def screened_cols(self) -> list[str]:
-        cols = self.summ.filter(pl.col("OOT")).get_column("variable").to_list()
+        cols = self.summ.filter(pl.col(OOT)).get_column(VARIABLE).to_list()
         return cols
 
     def select_cols(self) -> list[str]:
@@ -64,11 +66,11 @@ class NumsScreener(Screener):
         stacked_dfs = pl.concat(dfs, how="vertical")
 
         summ_df = stacked_dfs.unpivot(
-            on=None, index=STAT, variable_name="variable", value_name="value"
+            on=None, index=STAT, variable_name=VARIABLE, value_name="value"
         ).pivot(
             on=STAT,
             values="value",
-            index="variable",
+            index=VARIABLE,
         )
 
         summ_df = summ_df.with_columns(
@@ -86,28 +88,33 @@ class NumsScreener(Screener):
             pl.when(pl.col("cv").is_not_nan())
             .then(pl.col("cv").le(tol))
             .otherwise(pl.col("std").le(tol))
-            .alias("OOT")
+            .alias(OOT)
         )
         return summ
 
     def create_tabl(self) -> GT:
         summ = self.summ
         stats_cols = summ.select(cs.numeric()).columns
+        a_color = "pink"
         subtitle = f"{summ.height} columns analysed"
         tabl = (
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
-            .tab_stub(rowname_col="variable")
+            .tab_stub(rowname_col=VARIABLE)
             .tab_spanner(label="Statistics", columns=stats_cols)
             .tab_footnote(
                 footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
-                locations=gt_loc.column_labels(columns="OOT"),
+                locations=gt_loc.column_labels(columns=OOT),
             )
             .tab_style(
                 # Define the visual style (red background color)
-                style=gt_style.fill(color="mistyrose"),
+                style=gt_style.fill(color=a_color),
                 # Target specific cells matching the condition
                 locations=gt_loc.body(columns="cv", rows=pl.col("cv").le(self.nzv_tol)),
+            )
+            .tab_style(
+                style=gt_style.fill(color=a_color),
+                locations=gt_loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
             )
             .opt_stylize(style=2, color="green")
         )

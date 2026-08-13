@@ -1,10 +1,13 @@
 import polars as pl
 import polars.selectors as cs
-from typing import Any
+from typing import Any, Final
 
 from great_tables import GT, loc as gt_loc, style as gt_style
 
 from .base import Screener
+
+VARIABLE: Final[str] = "variable"
+OOT: Final[str] = "OOT"
 
 
 class StrsScreener(Screener):
@@ -29,7 +32,7 @@ class StrsScreener(Screener):
 
     @property
     def screened_cols(self) -> list[str]:
-        cols = self.summ.filter(pl.col("OOT")).get_column("variable").to_list()
+        cols = self.summ.filter(pl.col(OOT)).get_column(VARIABLE).to_list()
         return cols
 
     def select_cols(self) -> list[str]:
@@ -74,7 +77,7 @@ class StrsScreener(Screener):
         for col in data.columns:
             top_freq = get_top_freq(col)
             val = {
-                "variable": col,
+                VARIABLE: col,
                 "most_freq": top_freq["most_freq"],
                 "second_freq": top_freq["second_freq"],
                 "nuniq": data[col].drop_nulls().n_unique(),
@@ -103,7 +106,7 @@ class StrsScreener(Screener):
         uniq_tol = self.uniq_tol
         summ = summ.with_columns(
             (pl.col("freq_ratio").ge(freq_tol) & pl.col("uniq_pct").le(uniq_tol)).alias(
-                "OOT"
+                OOT
             )
         )
         return summ
@@ -111,29 +114,30 @@ class StrsScreener(Screener):
     def create_tabl(self) -> GT:
         summ = self.summ
         stats_cols = summ.select(cs.numeric()).columns
+        a_color = "pink"
         subtitle = f"{summ.height} columns analysed"
         tabl = (
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
-            .tab_stub(rowname_col="variable")
+            .tab_stub(rowname_col=VARIABLE)
             .tab_spanner(label="Statistics", columns=stats_cols)
             .tab_footnote(
                 footnote=f"Out Of Tolerance: freq_ratio >= {self.freq_tol} & uniq_pct <= {self.uniq_tol}",
-                locations=gt_loc.column_labels(columns="OOT"),
+                locations=gt_loc.column_labels(columns=OOT),
             )
             .tab_footnote(
                 footnote="Excluding null values.",
                 locations=gt_loc.column_labels(columns=["nvalid", "nuniq"]),
             )
             .tab_style(
-                style=gt_style.fill(color="mistyrose"),
+                style=gt_style.fill(color=a_color),
                 locations=gt_loc.body(
                     columns="freq_ratio", rows=pl.col("freq_ratio").ge(self.freq_tol)
                 ),
             )
             .tab_style(
                 # Define the visual style (red background color)
-                style=gt_style.fill(color="mistyrose"),
+                style=gt_style.fill(color=a_color),
                 # Target specific cells matching the condition
                 locations=gt_loc.body(
                     columns="uniq_pct", rows=pl.col("uniq_pct").le(self.uniq_tol)

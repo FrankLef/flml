@@ -6,6 +6,17 @@ from great_tables import GT, loc, style
 
 from .base import Screener
 
+NULL_NB: Final[str] = "null_nb"
+UNIQ_NB: Final[str] = "uniq_nb"
+NROWS: Final[str] = "nrows"
+NROWS_PCT: Final[str] = "nrows_pct"
+NCATS: Final[str] = "ncats"
+NCATS_PCT: Final[str] = "ncats_pct"
+TARGET_AMT: Final[str] = "target_amt"
+TARGET_MEAN: Final[str] = "target_mean"
+TARGET_PCT: Final[str] = "target_pct"
+VARIABLE: Final[str] = "variable"
+
 
 class CatsScreener(Screener):
     def __init__(self, name: str, data: pl.DataFrame, target_var: str) -> None:
@@ -56,17 +67,15 @@ class CatsScreener(Screener):
             cat_metrics = self.cat_metrics(cat_var=col)
             metrics.append(
                 {
-                    "variable": col,
-                    "null_nb": a_col.null_count(),
-                    "uniq_nb": a_col.n_unique(),
-                    "ncats": cat_metrics["ncats"],
-                    "ncats_pct": round(
-                        100 * cat_metrics["ncats"] / a_col.n_unique(), 1
-                    ),
-                    "nrows": cat_metrics["nrows"],
-                    "nrows_pct": cat_metrics["nrows_pct"],
-                    "target_mean": cat_metrics["target_mean"],
-                    "target_pct": cat_metrics["target_pct"],
+                    VARIABLE: col,
+                    NULL_NB: a_col.null_count(),
+                    UNIQ_NB: a_col.n_unique(),
+                    NCATS: cat_metrics[NCATS],
+                    NCATS_PCT: round(100 * cat_metrics[NCATS] / a_col.n_unique(), 1),
+                    NROWS: cat_metrics[NROWS],
+                    NROWS_PCT: cat_metrics[NROWS_PCT],
+                    TARGET_MEAN: cat_metrics[TARGET_MEAN],
+                    TARGET_PCT: cat_metrics[TARGET_PCT],
                 }
             )
             main_cats[col] = cat_metrics["main_cats"]
@@ -75,12 +84,6 @@ class CatsScreener(Screener):
         return summ_df
 
     def cat_metrics(self, cat_var: str) -> dict[str, Any]:
-        NCATS: Final[str] = "ncats"
-        NROWS: Final[str] = "nrows"
-        NROWS_PCT: Final[str] = "nrows_pct"
-        TARGET_AMT: Final[str] = "target_amt"
-        TARGET_MEAN: Final[str] = "target_mean"
-        TARGET_PCT: Final[str] = "target_pct"
         target_var = self.target_var
         target_tol = self.target_tol
         # raw_data = data.select([cat_var, target_var]).drop_nulls()
@@ -132,20 +135,20 @@ class CatsScreener(Screener):
         tabl = (
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
-            .tab_stub(rowname_col="variable")
-            .tab_spanner(label="Null/Uniq", columns=["null_nb", "uniq_nb"])
-            .tab_spanner(label="Categories", columns=["ncats", "ncats_pct"])
-            .tab_spanner(label="Rows", columns=["nrows", "nrows_pct"])
-            .tab_spanner(label="Target", columns=["target_mean", "target_pct"])
+            .tab_stub(rowname_col=VARIABLE)
+            .tab_spanner(label="Null/Uniq", columns=[NULL_NB, UNIQ_NB])
+            .tab_spanner(label="Categories", columns=[NCATS, NCATS_PCT])
+            .tab_spanner(label="Rows", columns=[NROWS, NROWS_PCT])
+            .tab_spanner(label="Target", columns=[TARGET_MEAN, TARGET_PCT])
             .tab_style(
                 style=style.text(weight="bold"),
-                locations=loc.body(columns=["ncats_pct", "nrows_pct", "target_pct"]),
+                locations=loc.body(columns=[NCATS_PCT, NROWS_PCT, TARGET_PCT]),
             )
             .tab_style(
                 style=style.borders(
                     sides="right", color="purple", style="double", weight="1px"
                 ),
-                locations=loc.body(columns=["uniq_nb", "ncats_pct", "nrows_pct"]),
+                locations=loc.body(columns=[UNIQ_NB, NCATS_PCT, NROWS_PCT]),
             )
             .opt_stylize(style=2, color="pink")
         )
