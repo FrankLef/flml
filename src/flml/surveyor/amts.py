@@ -30,10 +30,6 @@ class AmtsSurveyor(Surveyor):
         return msg
 
     @property
-    def summ(self) -> pl.DataFrame:
-        return super()._summ
-
-    @property
     def tabl(self) -> GT:
         tabl = self.create_tabl()
         return tabl
@@ -141,7 +137,7 @@ class AmtsSurveyor(Surveyor):
             .tab_spanner(label="Statistics", columns=[MEDIAN, SCALED_MAD, RCV])
             .tab_spanner(label="Bounds", columns=[LWR_BOUND, UPR_BOUND])
             .tab_footnote(
-                footnote=f"MAD adjusted by scale factor {SCALE_FACTOR} provides an unbiased estimator of std",
+                footnote=f"MAD adjusted by scale factor {SCALE_FACTOR}",
                 locations=loc.column_labels(columns=[SCALED_MAD, RCV]),
             )
             .tab_footnote(

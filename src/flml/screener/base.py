@@ -7,8 +7,8 @@ from rich.pretty import pprint as rpprint
 class Screener(ABC):
     def __init__(self, name: str) -> None:
         self.name = name
-        self._title = ""
-        self._summ = pl.DataFrame()
+        self._title: str = ""
+        self._summ: pl.DataFrame = pl.DataFrame()
 
     @property
     def title(self) -> str:
@@ -17,6 +17,10 @@ class Screener(ABC):
     @title.setter
     def title(self, text: str) -> None:
         self._title = text
+
+    @property
+    def summ(self) -> pl.DataFrame:
+        return self._summ
 
     @abstractmethod
     def execute(self, *args, **kwargs):

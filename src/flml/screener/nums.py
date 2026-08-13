@@ -27,10 +27,6 @@ class NumsScreener(Screener):
         return msg
 
     @property
-    def summ(self) -> pl.DataFrame:
-        return super()._summ
-
-    @property
     def tabl(self) -> GT:
         tabl = self.create_tabl()
         return tabl
