@@ -6,6 +6,13 @@ from great_tables import GT, loc as gt_loc, style as gt_style
 
 from .base import Screener
 
+
+NUNIQ: Final[str] = "nuniq"
+NVALID: Final[str] = "nvalid"
+MOST_FREQ: Final[str] = "most_freq"
+SECOND_FREQ: Final[str] = "second_freq"
+UNIQ_PCT: Final[str] = "uniq_pct"
+FREQ_RATIO: Final[str] = "freq_ratio"
 VARIABLE: Final[str] = "variable"
 OOT: Final[str] = "OOT"
 
@@ -69,14 +76,14 @@ class StrsScreener(Screener):
             )
             out = {}
             if len(top_freq) == 2:
-                out["most_freq"] = top_freq[0]
-                out["second_freq"] = top_freq[1]
+                out[MOST_FREQ] = top_freq[0]
+                out[SECOND_FREQ] = top_freq[1]
             elif len(top_freq) == 1:
-                out["most_freq"] = top_freq[0]
-                out["second_freq"] = float("NaN")
+                out[MOST_FREQ] = top_freq[0]
+                out[SECOND_FREQ] = float("NaN")
             else:
-                out["most_freq"] = float("NaN")
-                out["second_freq"] = float("NaN")
+                out[MOST_FREQ] = float("NaN")
+                out[SECOND_FREQ] = float("NaN")
             return out
 
         vals: list[dict[str, Any]] = []
@@ -84,25 +91,25 @@ class StrsScreener(Screener):
             top_freq = get_top_freq(col)
             val = {
                 VARIABLE: col,
-                "most_freq": top_freq["most_freq"],
-                "second_freq": top_freq["second_freq"],
-                "nuniq": data[col].drop_nulls().n_unique(),
-                "nvalid": data[col].drop_nulls().len(),
+                MOST_FREQ: top_freq[MOST_FREQ],
+                SECOND_FREQ: top_freq[SECOND_FREQ],
+                NUNIQ: data[col].drop_nulls().n_unique(),
+                NVALID: data[col].drop_nulls().len(),
             }
             vals.append(val)
         summ = pl.from_dicts(vals)
         summ = summ.with_columns(
-            pl.when(pl.col("second_freq").ge(0.0001))
-            .then((pl.col("most_freq") / pl.col("second_freq")).round(1))
+            pl.when(pl.col(SECOND_FREQ).ge(0.0001))
+            .then((pl.col(MOST_FREQ) / pl.col(SECOND_FREQ)).round(1))
             .otherwise(pl.lit(0))
-            .alias("freq_ratio")
+            .alias(FREQ_RATIO)
         )
 
         summ = summ.with_columns(
-            pl.when(pl.col("nvalid").ge(0.0001))
-            .then((pl.col("nuniq") / pl.col("nvalid")).round(2))
+            pl.when(pl.col(NVALID).ge(0.0001))
+            .then((pl.col(NUNIQ) / pl.col(NVALID)).round(2))
             .otherwise(pl.lit(0))
-            .alias("uniq_pct")
+            .alias(UNIQ_PCT)
         )
         return summ
 
@@ -111,9 +118,7 @@ class StrsScreener(Screener):
         freq_tol = self.freq_tol
         uniq_tol = self.uniq_tol
         summ = summ.with_columns(
-            (pl.col("freq_ratio").ge(freq_tol) & pl.col("uniq_pct").le(uniq_tol)).alias(
-                OOT
-            )
+            (pl.col(FREQ_RATIO).ge(freq_tol) & pl.col(UNIQ_PCT).le(uniq_tol)).alias(OOT)
         )
         return summ
 
@@ -128,18 +133,34 @@ class StrsScreener(Screener):
             .tab_stub(rowname_col=VARIABLE)
             .tab_spanner(label="Statistics", columns=stats_cols)
             .tab_footnote(
-                footnote=f"Out Of Tolerance: freq_ratio >= {self.freq_tol} & uniq_pct <= {self.uniq_tol}",
-                locations=gt_loc.column_labels(columns=OOT),
+                footnote="Number of times the most frequent value occurs",
+                locations=gt_loc.column_labels(columns=MOST_FREQ),
             )
             .tab_footnote(
-                footnote="Excluding null values.",
-                locations=gt_loc.column_labels(columns=["nvalid", "nuniq"]),
+                footnote="Number of times the second most frequent value occurs",
+                locations=gt_loc.column_labels(columns=SECOND_FREQ),
+            )
+            .tab_footnote(
+                footnote="Excluding null values",
+                locations=gt_loc.column_labels(columns=[NVALID, NUNIQ]),
+            )
+            .tab_footnote(
+                footnote=f"Unique percent <= {self.uniq_tol}",
+                locations=gt_loc.column_labels(columns=UNIQ_PCT),
+            )
+            .tab_footnote(
+                footnote=f"Frequency ratio (most freq / second most freq) >= {self.freq_tol}",
+                locations=gt_loc.column_labels(columns=FREQ_RATIO),
+            )
+            .tab_footnote(
+                footnote=f"Out Of Tolerance: freq_ratio >= {self.freq_tol} & uniq_pct <= {self.uniq_tol}",
+                locations=gt_loc.column_labels(columns=OOT),
             )
             .sub_values(columns=OOT, values=False, replacement="-")
             .tab_style(
                 style=gt_style.fill(color=a_color),
                 locations=gt_loc.body(
-                    columns="freq_ratio", rows=pl.col("freq_ratio").ge(self.freq_tol)
+                    columns=FREQ_RATIO, rows=pl.col(FREQ_RATIO).ge(self.freq_tol)
                 ),
             )
             .tab_style(
@@ -147,7 +168,7 @@ class StrsScreener(Screener):
                 style=gt_style.fill(color=a_color),
                 # Target specific cells matching the condition
                 locations=gt_loc.body(
-                    columns="uniq_pct", rows=pl.col("uniq_pct").le(self.uniq_tol)
+                    columns=UNIQ_PCT, rows=pl.col(UNIQ_PCT).le(self.uniq_tol)
                 ),
             )
             .opt_stylize(style=2, color="cyan")

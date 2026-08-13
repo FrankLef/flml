@@ -138,6 +138,9 @@ class FeatsScreener(Screener):
             | pl.col(DUPL).ne(0)
             | pl.col(CORR).ne(0)
         )
+        if summ_filtered.is_empty():
+            msg: str = "The filtered summ is empty. No column retained by feature-selection. You should use the dataframe."
+            raise ValueError(msg)
         a_color = "pink"
         subtitle = f"{summ.height} columns analysed, {summ_filtered.height} retained"
         tabl = (
