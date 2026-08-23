@@ -203,6 +203,10 @@ class AmtsSurveyor(Surveyor):
                 locations=loc.column_labels(columns=[SCALED_MAD, RCV]),
             )
             .tab_footnote(
+                footnote="Geometric standard deviation",
+                locations=loc.column_labels(columns=GSTD),
+            )
+            .tab_footnote(
                 footnote="Between -1, 1: Symmetrical. Negative: Left skewed. Positive: Right skewed.",
                 locations=loc.column_labels(columns=SKEWNESS),
             )
