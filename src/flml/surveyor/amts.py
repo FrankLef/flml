@@ -1,8 +1,8 @@
 import polars as pl
 import polars.selectors as cs
 from typing import Final
-from great_tables import GT, loc
-from scipy.stats import chi2, gstd, skew
+from great_tables import GT, loc, style
+from scipy import stats
 
 from .base import Surveyor
 
@@ -11,21 +11,27 @@ NPOS: Final[str] = "notpos"
 MEDIAN: Final[str] = "median"
 SCALED_MAD: Final[str] = "mad"
 GSTD: Final[str] = "gstd"  # geometric standard deviation
-SKEWNESS: Final[str] = "skew"
+SKEWNESS: Final[str] = "skewness"
+SKEWED_LIMIT: Final[int] = 1
+IS_SKEWED: Final[str] = "is_skewed"
+K2: Final[str] = "K2"  # D'Agostino K^2 normality test
+K2p: Final[str] = "K2 pval"  # D'Agostino K^2 normality test p-value
 RCV: Final[str] = "rcv"
 VARIABLE: Final[str] = "variable"
 SCALE_FACTOR: Final[float] = 1.4826
-MIN_BOUND: Final[str] = "min"
-MAX_BOUND: Final[str] = "max"
+MIN_VALUE: Final[str] = "min"
+MAX_VALUE: Final[str] = "max"
 LWR_BOUND: Final[str] = "lwr_bound"
 UPR_BOUND: Final[str] = "upr_bound"
 LWR_FENCE: Final[str] = "lwr_fence"
 UPR_FENCE: Final[str] = "upr_fence"
+LWR_LIMIT: Final[str] = "lwr_limit"
+UPR_LIMIT: Final[str] = "upr_limit"
 
 
 class AmtsSurveyor(Surveyor):
     def __init__(
-        self, name: str, data: pl.DataFrame, alpha: float = 0.10, kgstd: float = 1.5
+        self, name: str, data: pl.DataFrame, alpha: float, kgstd: float
     ) -> None:
         super().__init__(name=name)
         self.data = data
@@ -60,60 +66,47 @@ class AmtsSurveyor(Surveyor):
         self._summ = self.create_summary()
 
     def create_summary(self) -> pl.DataFrame:
-        STAT: Final[str] = "stat_"
-        VALUE: Final[str] = "value_"
+        # NOTE: Must cast to float to avoid error messsage when integer. Remove
+        data = self.data_sel
 
-        # NOTE: Must cast to float to avoid error messsage when integer
-        data = self.data_sel.with_columns(pl.all().cast(pl.Float64))
-
-        specs = {
-            MISS: (pl.all().is_null() | pl.all().is_nan()).sum().cast(pl.Float64),
-            NPOS: pl.all().le(0).sum().cast(pl.Float64),
-            # STD: pl.all().std().round(3),
-            MEDIAN: pl.all().median().round(3),
-            SCALED_MAD: (SCALE_FACTOR * (pl.all() - pl.all().median()))
-            .abs()
-            .median()
-            .round(3),
-            # GSTD: gstd(pl.all())filter().round(2),
-            # SKEWNESS: skew(pl.all()).round(2),
-        }
-        dfs = []
-        for name, expr in specs.items():
-            df = data.select(expr.name.keep()).with_columns(pl.lit(name).alias(STAT))
-            dfs.append(df)
-        stacked_dfs = pl.concat(dfs, how="vertical")
-
-        summ = stacked_dfs.unpivot(
-            on=None, index=STAT, variable_name=VARIABLE, value_name=VALUE
-        ).pivot(
-            on=STAT,
-            values=VALUE,
-            index=VARIABLE,
-        )
-
-        stats_df = self.calc_stats(data)
-        summ = summ.join(stats_df, on=VARIABLE, how="inner")
+        summ = self.calc_stats(data)
         summ = self.add_cols_to_summ(summ)
 
         return summ
 
     def calc_stats(self, data: pl.DataFrame) -> pl.DataFrame:
-        vals = []
-        for var in data.columns:
-            # NOTE: gt(0) discard automatically the NaN and nulls
-            values = data.filter(pl.col(var).gt(0)).get_column(var)
-            gstd_val = round(gstd(values), 2)
-            skew_val = round(skew(values), 1)
+        # NOTE: Must cast to float to avoid error messsage when integer. Remove
+        data = self.data_sel.with_columns(pl.all().cast(pl.Float64))
 
-            min_val = round(min(values), 3) if len(values) != 0 else float("NaN")
-            max_val = round(max(values), 3) if len(values) != 0 else float("NaN")
+        vals = []
+        for col in data.columns:
+            values = data.get_column(col).cast(pl.Float64)
+            nmiss = values.null_count() + values.is_nan().sum()
+            # remove NaN and Null
+            values = values.fill_nan(None).drop_nulls()
+            npositif = values.le(0).sum()  # type: ignore
+            values_pos = values.filter(values.gt(0))
+            median = round(values.median(), 3)  # type: ignore
+            scaled_mad = (SCALE_FACTOR * (values - values.median())).abs().median()  # type: ignore
+            min_val = min(values) if len(values) != 0 else float("NaN")
+            max_val = max(values) if len(values) != 0 else float("NaN")
+            gstd_val = stats.gstd(values_pos)
+            skew_val = stats.skew(values_pos)
+            is_skewed = abs(skew_val) > SKEWED_LIMIT
+            K2_val, K2_pval = stats.normaltest(values)
             out = {
-                VARIABLE: var,
-                MIN_BOUND: min_val,
-                MAX_BOUND: max_val,
-                GSTD: gstd_val,
-                SKEWNESS: skew_val,
+                VARIABLE: col,
+                MISS: nmiss,
+                NPOS: npositif,
+                MEDIAN: median,
+                SCALED_MAD: round(scaled_mad, 3),  # type: ignore
+                MIN_VALUE: round(min_val, 3),
+                MAX_VALUE: round(max_val, 3),
+                GSTD: round(gstd_val, 2),
+                SKEWNESS: round(skew_val, 1),
+                IS_SKEWED: is_skewed,
+                K2: round(K2_val, 2),  # too sensitive: always gives skewed
+                K2p: round(K2_pval, 4),
             }
             vals.append(out)
 
@@ -132,9 +125,7 @@ class AmtsSurveyor(Surveyor):
             pl.struct([SCALED_MAD, MEDIAN])
             .map_elements(
                 lambda x: round(
-                    self.Chi2_bounds(
-                        self.alpha, scaled_mad=x[SCALED_MAD], median=x[MEDIAN]
-                    )[0],
+                    self.zbounds(scaled_mad=x[SCALED_MAD], median=x[MEDIAN])[0],
                     3,
                 ),
                 return_dtype=pl.Float64,
@@ -146,9 +137,7 @@ class AmtsSurveyor(Surveyor):
             pl.struct([SCALED_MAD, MEDIAN])
             .map_elements(
                 lambda x: round(
-                    self.Chi2_bounds(
-                        self.alpha, scaled_mad=x[SCALED_MAD], median=x[MEDIAN]
-                    )[1],
+                    self.zbounds(scaled_mad=x[SCALED_MAD], median=x[MEDIAN])[1],
                     3,
                 ),
                 return_dtype=pl.Float64,
@@ -156,6 +145,7 @@ class AmtsSurveyor(Surveyor):
             .alias(UPR_BOUND)
         )
 
+        # Tuckey's multiplicative fences method for skewed data
         summ = summ.with_columns(
             [
                 (pl.col(MEDIAN) / (pl.col(GSTD) ** self.kgstd))
@@ -166,42 +156,89 @@ class AmtsSurveyor(Surveyor):
                 .alias(UPR_FENCE),
             ]
         )
+
+        summ = summ.with_columns(
+            pl.when(pl.col(IS_SKEWED).eq(True))
+            .then(pl.max_horizontal(LWR_FENCE, MIN_VALUE))
+            .otherwise(pl.max_horizontal(LWR_BOUND, MIN_VALUE))
+            .alias(LWR_LIMIT)
+        )
+
+        summ = summ.with_columns(
+            pl.when(pl.col(IS_SKEWED).eq(True))
+            .then(pl.min_horizontal(UPR_FENCE, MAX_VALUE))
+            .otherwise(pl.min_horizontal(UPR_BOUND, MAX_VALUE))
+            .alias(UPR_LIMIT)
+        )
+
         return summ
 
-    def Chi2_bounds(
-        self, alpha, median: float, scaled_mad: float
-    ) -> tuple[float, float]:
-        lwr_chi = chi2.ppf(alpha / 2, df=1) ** 0.5
-        upr_chi = chi2.ppf(1 - (alpha / 2), df=1) ** 0.5
-        lwr_bound = lwr_chi * scaled_mad - median
-        upr_bound = upr_chi * scaled_mad + median
+    def zbounds(self, median: float, scaled_mad: float) -> tuple[float, float]:
+        # lwr_zscore = stats.norm.ppf(self.alpha / 2)
+        # upr_zscore = stats.norm.ppf(1 - (self.alpha / 2))
+        zscore = stats.norm.ppf(1 - (self.alpha / 2))
+        # we can use zscore with median because 1.4826 factor align the mad with normal distribution
+        lwr_bound = median - zscore * scaled_mad
+        upr_bound = median + zscore * scaled_mad
         out: tuple[float, float] = (lwr_bound, upr_bound)
         return out
 
     def create_tabl(self) -> GT:
-        summ = self._summ
+        summ = self._summ.select(pl.exclude(K2, K2p))
         subtitle = f"data shape: {self.data_sel.shape}"
+        SKEWED_COLOR: Final[str] = "paleturquoise"
+        NOTSKEWED_COLOR: Final[str] = "lightseagreen"
         tabl = (
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
             .tab_stub(rowname_col=VARIABLE)
-            .tab_spanner(
-                label="Statistics", columns=[MEDIAN, SCALED_MAD, RCV, SKEWNESS, GSTD]
-            )
+            .tab_spanner(label="Values", columns=[MISS, NPOS, MIN_VALUE, MAX_VALUE])
+            .tab_spanner(label="Statistics", columns=[MEDIAN, SCALED_MAD, RCV, GSTD])
+            .tab_spanner(label="Skewness", columns=[SKEWNESS, IS_SKEWED])
             .tab_spanner(label="Bounds", columns=[LWR_BOUND, UPR_BOUND])
-            .tab_spanner(label="Min/Max", columns=[MIN_BOUND, MAX_BOUND])
             .tab_spanner(label="Fences", columns=[LWR_FENCE, UPR_FENCE])
+            .tab_spanner(label="Limits", columns=[LWR_LIMIT, UPR_LIMIT])
             .tab_footnote(
                 footnote=f"MAD adjusted by scale factor {SCALE_FACTOR}",
                 locations=loc.column_labels(columns=[SCALED_MAD, RCV]),
             )
             .tab_footnote(
-                footnote=f"alpha = {self.alpha / 2}, {1 - self.alpha / 2}",
+                footnote="Between -1, 1: Symmetrical. Negative: Left skewed. Positive: Right skewed.",
+                locations=loc.column_labels(columns=SKEWNESS),
+            )
+            .tab_footnote(
+                footnote=f"The data is skewed when absolute value of skewness > {SKEWED_LIMIT}.",
+                locations=loc.column_labels(columns=IS_SKEWED),
+            )
+            .tab_footnote(
+                footnote=f"alpha = {self.alpha / 2:.1%}, {1 - self.alpha / 2:.1%}",
                 locations=loc.column_labels(columns=[LWR_BOUND, UPR_BOUND]),
             )
             .tab_footnote(
-                footnote=f"geom. std factor = {self.kgstd}",
+                footnote=f"geometric standard deviation = {self.kgstd}",
                 locations=loc.column_labels(columns=[LWR_FENCE, UPR_FENCE]),
+            )
+            .tab_footnote(
+                footnote="Using the bounds for symmetric data and the fences for skewed data within the min and max values.",
+                locations=loc.column_labels(columns=[LWR_LIMIT, UPR_LIMIT]),
+            )
+            .tab_style(
+                style=style.fill(color=SKEWED_COLOR),
+                locations=loc.body(columns=IS_SKEWED, rows=pl.col(IS_SKEWED).eq(True)),
+            )
+            .tab_style(
+                style=style.fill(color=NOTSKEWED_COLOR),
+                locations=loc.body(columns=IS_SKEWED, rows=pl.col(IS_SKEWED).ne(True)),
+            )
+            .tab_style(
+                style=style.text(weight="bold"),
+                locations=loc.body(columns=[LWR_LIMIT, UPR_LIMIT]),
+            )
+            .tab_style(
+                style=style.borders(sides=["left"], weight="1px", color="lightgray"),
+                locations=loc.body(
+                    columns=[MEDIAN, SKEWNESS, LWR_BOUND, LWR_FENCE, LWR_LIMIT]
+                ),
             )
             .opt_stylize(style=6, color="green")
         )
