@@ -1,15 +1,19 @@
 import polars as pl
 import numpy as np
 import numpy.typing as npt
-from typing import Any
+from typing import Any, Final
 from collections.abc import Sequence
 import plotly.express as px
 import plotly.graph_objects as go
 from feature_engine.imputation import MeanMedianImputer
 from pyod.models.mcd import MCD
-# from great_tables import GT, loc, style
+from great_tables import GT
 
 from .base import Screener
+
+METHOD: Final[str] = "method"
+PCT_VAR: Final[str] = "pct"
+CUTOFF_VAR: Final[str] = "cutoff"
 
 
 class MahaScreener(Screener):
@@ -28,25 +32,34 @@ class MahaScreener(Screener):
         self.data = data
         self.data_sel = data.select(cols)
         self.alpha = alpha
+        self.title = f"Mahalnobis (MCD) summary for '{name}'"
 
     @property
     def elbow_plot(self) -> go.Figure:
         return self.create_elbow_plot()
 
+    @property
+    def tabl(self) -> GT:
+        tabl = self.create_tabl()
+        return tabl
+
     def execute(self) -> None:
         arr = self.impute_missing()
         self.get_mcd_scores(arr)
-        self.elbow_values = self.get_elbow_values(self.sorted_scores)
-        self.target_values = self.get_target_values(
-            self.sorted_scores, alpha=self.alpha
-        )
-        # How to tune the contaminaiton score: Find the point on the graph where the curve suddenly spikes upward. The percentage of points after that spike is your ideal contamination rate.
-        self.data = self.set_outliers(
-            scores=self.scores, cutoff=self.elbow_values["cutoff"]
-        )
+        self.elbow_values = self.get_elbow_values()
+        self.target_values = self.get_target_values(alpha=self.alpha)
+        self._summ = self.create_summary()
+        self.data = self.set_outliers(cutoff=self.elbow_values[CUTOFF_VAR])
 
-    def create_summary(self):
-        pass
+    def create_summary(self) -> pl.DataFrame:
+        elbow_info: dict[str, str | float] = {METHOD: "elbow"}
+        elbow_values = self.get_elbow_values()
+        elbow_info.update(elbow_values)
+        target_info: dict[str, str | float] = {METHOD: "target"}
+        target_values = self.get_target_values(alpha=self.alpha)
+        target_info.update(target_values)
+        summ = pl.DataFrame([elbow_info, target_info])
+        return summ
 
     def impute_missing(self, method: str = "median") -> npt.NDArray[Any]:
         arr = self.data_sel.fill_nan(None).to_numpy()
@@ -63,7 +76,10 @@ class MahaScreener(Screener):
         self.scores = scores
         self.sorted_scores = sorted_scores
 
-    def get_elbow_values(self, sorted_scores: npt.NDArray[Any]) -> dict[str, float]:
+    def get_elbow_values(self) -> dict[str, float]:
+        # How to tune the contamination score: Find the point on the graph where the curve suddenly spikes upward. The percentage of points after that spike is your ideal contamination rate.
+
+        sorted_scores = self.sorted_scores
         # 2. Get the Mahalanobis distances (decision scores) and sort them
         # PyOD stores the Mahalanobis distance in 'decision_scores_'
         n_points = len(sorted_scores)
@@ -96,26 +112,26 @@ class MahaScreener(Screener):
         elbow_cutoff = sorted_scores[elbow_index]
 
         elbow_pct: float = len(sorted_scores[sorted_scores > elbow_cutoff]) / n_points
-        elbow_values = {"cutoff": elbow_cutoff, "pct": elbow_pct}
+        elbow_values = {CUTOFF_VAR: elbow_cutoff, PCT_VAR: elbow_pct}
         return elbow_values
 
-    def get_target_values(
-        self, sorted_scores: npt.NDArray[Any], alpha: float
-    ) -> dict[str, float]:
+    def get_target_values(self, alpha: float) -> dict[str, float]:
+        sorted_scores = self.sorted_scores
         target_cutoff = np.percentile(sorted_scores, 100 * (1 - alpha))
-        target_values = {"cutoff": target_cutoff, "pct": alpha}
+        target_values = {CUTOFF_VAR: target_cutoff, PCT_VAR: alpha}
         return target_values
 
-    def set_outliers(self, scores: npt.NDArray[Any], cutoff: float) -> pl.DataFrame:
+    def set_outliers(self, cutoff: float) -> pl.DataFrame:
+        scores = self.scores
         data = self.data
         data = data.with_columns(pl.lit(scores).alias("maha_score"))
         data = data.with_columns(pl.col("maha_score").gt(cutoff).alias("maha_outl"))
         return data
 
     def create_elbow_plot(self) -> go.Figure:
-        elbow_cutoff = self.elbow_values["cutoff"]
-        elbow_pct = self.elbow_values["pct"]
-        target_cutoff = self.target_values["cutoff"]
+        elbow_cutoff = self.elbow_values[CUTOFF_VAR]
+        elbow_pct = self.elbow_values[PCT_VAR]
+        target_cutoff = self.target_values[CUTOFF_VAR]
         alpha = self.alpha
         title = f"Sorted Mahalanobis Distances (Squared) for '{self.name}'<br>{elbow_pct=:.1%}, {elbow_cutoff=:.1f}, {alpha=:.1%}, {target_cutoff=:.1f}"
 
@@ -139,3 +155,35 @@ class MahaScreener(Screener):
             annotation_position="top left",
         )
         return fig
+
+    def create_tabl(self) -> GT:
+        summ = self._summ
+        subtitle = f"date shape {self.data.shape}"
+        tabl = (
+            GT(summ)
+            .tab_header(title=self.title, subtitle=subtitle)
+            .tab_stub(rowname_col=METHOD)
+            .fmt_percent(columns=PCT_VAR, decimals=1)
+            .fmt_number(columns=CUTOFF_VAR, decimals=1)
+            # .tab_spanner(label="Statistics", columns=stats_cols)
+            # .tab_footnote(
+            #     footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
+            #     locations=loc.column_labels(columns=OOT),
+            # )
+            # .sub_values(columns=OOT, values=False, replacement="-")
+            # .tab_style(
+            #     style=style.fill(color=fill_color),
+            #     locations=loc.body(columns=CV, rows=pl.col(CV).le(self.nzv_tol)),
+            # )
+            # .tab_style(
+            #     style=style.fill(color=fill_color),
+            #     locations=loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
+            # )
+            # .tab_style(
+            #     style=style.borders(sides=["left"], weight="2px", color="lightgray"),
+            #     locations=loc.body(columns="Q1_Sales"),
+            # )
+            .opt_stylize(style=3, color="pink")
+        )
+
+        return tabl
