@@ -3,7 +3,7 @@ import polars.selectors as cs
 from typing import Final
 from great_tables import GT, loc, style
 
-from .base import Screener
+from ..base import Screener
 
 VARIABLE: Final[str] = "variable"
 OOT: Final[str] = "OOT"
@@ -122,10 +122,6 @@ class NumsScreener(Screener):
             .tab_style(
                 style=style.fill(color=fill_color),
                 locations=loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
-            )
-            .tab_style(
-                style=style.borders(sides=["left"], weight="2px", color="lightgray"),
-                locations=loc.body(columns="Q1_Sales"),
             )
             .opt_stylize(style=2, color="green")
         )

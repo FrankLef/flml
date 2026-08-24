@@ -4,7 +4,7 @@ from typing import Final
 from great_tables import GT, loc, style
 from scipy import stats
 
-from .base import Surveyor
+from ..base import Screener
 
 MISS: Final[str] = "missing"
 NPOS: Final[str] = "notpos"
@@ -29,7 +29,13 @@ LWR_LIMIT: Final[str] = "lwr_limit"
 UPR_LIMIT: Final[str] = "upr_limit"
 
 
-class AmtsSurveyor(Surveyor):
+class AmtsScreener(Screener):
+    """Find univariate outliers for numerical columns.
+
+    Args:
+        Screener (_type_): Screener base class.
+    """
+
     def __init__(
         self, name: str, data: pl.DataFrame, alpha: float, kgstd: float
     ) -> None:
@@ -39,10 +45,11 @@ class AmtsSurveyor(Surveyor):
         self.kgstd = kgstd
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
+        self.title = f"Univariate outliers' stats for '{name}'"
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
-        msg: str = f"AmtsSurveyor(name={self.name!r}, data={self.data.shape}, alpha={self.alpha})"
+        msg: str = f"AmtsScreener(name={self.name!r}, data={self.data.shape}, alpha={self.alpha}, kgstd={self.kgstd})"
         return msg
 
     @property

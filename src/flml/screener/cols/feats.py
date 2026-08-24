@@ -10,7 +10,7 @@ from feature_engine.selection import (
 )
 from feature_engine.encoding import CountFrequencyEncoder
 
-from .base import Screener
+from ..base import Screener
 
 CONST: Final[str] = "const"
 QUASICONST: Final[str] = "quasiconst"
@@ -20,6 +20,12 @@ VARIABLE: Final[str] = "variable"
 
 
 class FeatsScreener(Screener):
+    """Screen features using `feature-engine`.
+
+    Args:
+        Screener (_type_): Screener base class.
+    """
+
     def __init__(
         self,
         name: str,

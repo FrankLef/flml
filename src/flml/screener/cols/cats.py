@@ -4,7 +4,7 @@ from typing import Final, Any
 
 from great_tables import GT, loc, style
 
-from .base import Screener
+from ..base import Screener
 
 NULL_NB: Final[str] = "null_nb"
 UNIQ_NB: Final[str] = "uniq_nb"

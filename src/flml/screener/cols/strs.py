@@ -4,7 +4,7 @@ from typing import Any, Final
 
 from great_tables import GT, loc as gt_loc, style as gt_style
 
-from .base import Screener
+from ..base import Screener
 
 
 NUNIQ: Final[str] = "nuniq"

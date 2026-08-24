@@ -9,14 +9,21 @@ from feature_engine.imputation import MeanMedianImputer
 from pyod.models.mcd import MCD
 from great_tables import GT
 
-from .base import Screener
+from ..base import Screener
 
 METHOD: Final[str] = "method"
 PCT_VAR: Final[str] = "pct"
 CUTOFF_VAR: Final[str] = "cutoff"
 
 
+# Find row outliers using MCD (Mahalanobis).
 class MahaScreener(Screener):
+    """Find row outliers using MCD (Mahalanobis) for numerical columns.
+
+    Args:
+        Screener (_type_): Screener base class.
+    """
+
     def __init__(
         self, name: str, data: pl.DataFrame, cols: Sequence[str], alpha: float
     ) -> None:
@@ -30,9 +37,15 @@ class MahaScreener(Screener):
         """
         super().__init__(name=name)
         self.data = data
+        self.cols = cols
         self.data_sel = data.select(cols)
         self.alpha = alpha
         self.title = f"Mahalnobis (MCD) summary for '{name}'"
+
+    def __repr__(self) -> str:
+        # !r to use the repr() version of the variable (adds quotes)
+        msg: str = f"MahaScreener(name={self.name!r}, data={self.data.shape}, cols={self.cols}, alpha={self.alpha})"
+        return msg
 
     @property
     def elbow_plot(self) -> go.Figure:
