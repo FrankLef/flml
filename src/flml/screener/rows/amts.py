@@ -1,6 +1,7 @@
 import polars as pl
 import polars.selectors as cs
 from typing import Final
+from collections.abc import Sequence
 from great_tables import GT, loc, style
 from scipy import stats
 
@@ -190,8 +191,34 @@ class AmtsScreener(Screener):
         out: tuple[float, float] = (lwr_bound, upr_bound)
         return out
 
+    def get_outliers(self, cols: Sequence[str]) -> list[bool]:
+        summ = self.summ
+        df = self.data_sel
+        summ_vars = summ.get_column(VARIABLE)
+        check = [var for var in cols if var not in summ_vars]
+        if check:
+            msg: str = f"{len(check)} columns not in the outliers' summary."
+            raise ValueError(msg)
+        results = {}
+        for col in cols:
+            limits = (
+                summ.filter(pl.col(VARIABLE).eq(col))
+                .select([LWR_LIMIT, UPR_LIMIT])
+                .row(0, named=True)
+            )
+            values = df.get_column(col)
+            flags = [
+                True if (val < limits[LWR_LIMIT] or val > limits[UPR_LIMIT]) else False
+                for val in values
+            ]
+            results[col] = flags
+        is_outliers = [False] * df.height
+        for flags in results.values():
+            is_outliers = [(x or y) for x, y in zip(is_outliers, flags)]
+        return is_outliers
+
     def create_tabl(self) -> GT:
-        summ = self._summ.select(pl.exclude(K2, K2p))
+        summ = self._summ.select(pl.exclude(K2, K2p, "maha_score"))
         subtitle = f"data shape: {self.data_sel.shape}"
         SKEWED_COLOR: Final[str] = "paleturquoise"
         NOTSKEWED_COLOR: Final[str] = "lightseagreen"
