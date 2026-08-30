@@ -69,15 +69,11 @@ class MahaScreener(Screener):
         return tabl
 
     def execute(self) -> None:
-        # breakpoint()
         arr = self.impute_missing()
-        # breakpoint()
         self.get_mcd_scores(arr)
-        # breakpoint()
         self.elbow_values = self.get_elbow_values()
         self.target_values = self.get_target_values(alpha=self.alpha)
         self._summ = self.create_summary()
-        # self.data = self.set_outliers(cutoff=self.elbow_values[CUTOFF_VAR])
 
     def create_summary(self) -> pl.DataFrame:
         elbow_info: dict[str, str | float] = {METHOD: "elbow"}
@@ -151,14 +147,6 @@ class MahaScreener(Screener):
         target_cutoff = np.percentile(sorted_scores, 100 * (1 - alpha))
         target_values = {CUTOFF_VAR: target_cutoff, PCT_VAR: alpha}
         return target_values
-
-    # def set_outliers(self, cutoff: float) -> pl.DataFrame:
-    #     scores = self.scores
-    #     data = self.data
-    #     data = data.with_columns(pl.lit(scores).alias("maha_score"))
-    #     data = data.with_columns(pl.col("maha_score").gt(cutoff).alias("maha_outl"))
-    #     data = data.drop("maha_score")
-    #     return data
 
     def create_elbow_plot(self) -> go.Figure:
         elbow_cutoff = self.elbow_values[CUTOFF_VAR]
