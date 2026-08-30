@@ -4,6 +4,7 @@ from typing import Final, Any
 
 from great_tables import GT, loc, style
 
+from ...utils.value_cls import FloatPct
 from ..base import Screener
 
 NULL_NB: Final[str] = "null_nb"
@@ -15,24 +16,26 @@ NCATS_PCT: Final[str] = "ncats_pct"
 TARGET_AMT: Final[str] = "target_amt"
 TARGET_MEAN: Final[str] = "target_mean"
 TARGET_PCT: Final[str] = "target_pct"
+# TARGET_CUMPCT: Final[str] = "target_cumpct"
 VARIABLE: Final[str] = "variable"
 
 
 class CatsScreener(Screener):
     def __init__(
-        self, name: str, data: pl.DataFrame, target_var: str, target_tol: float = 0.90
+        self, name: str, data: pl.DataFrame, target_var: str, cutoff: float
     ) -> None:
         super().__init__(name=name)
         self.data = data
         self.target_var = target_var
-        self.target_tol = target_tol
+        self.cutoff = FloatPct(cutoff)
+        self.threshold = 1.0 - self.cutoff
         self.cols_sel = self.select_cols()
         self.data_sel = self.select_data()
         self._summ = pl.DataFrame()
 
     def __repr__(self) -> str:
         # !r to use the repr() version of the variable (adds quotes)
-        msg: str = f"CatsScreener(data={self.data.shape}, target_var={self.target_var!r}, target_tol={self.target_tol})"
+        msg: str = f"CatsScreener(data={self.data.shape}, target_var={self.target_var!r}, cutoff={self.cutoff})"
         return msg
 
     @property
@@ -87,7 +90,7 @@ class CatsScreener(Screener):
 
     def cat_metrics(self, cat_var: str) -> dict[str, Any]:
         target_var = self.target_var
-        target_tol = self.target_tol
+        threshold = self.threshold
         raw_data = self.data_sel.drop_nulls()
         grouped_df = (
             raw_data.group_by(cat_var)
@@ -107,7 +110,7 @@ class CatsScreener(Screener):
                     ),
                 ]
             )
-            .filter(pl.col(TARGET_PCT).le(target_tol))
+            .filter(pl.col(TARGET_PCT).le(threshold))
         )
 
         nrows = grouped_df[NROWS].sum()
@@ -117,7 +120,12 @@ class CatsScreener(Screener):
             100 * target_sum / float(raw_data[target_var].sum()),
             1,
         )
-        target_mean = round(target_sum / float(grouped_df[NROWS].sum()), 2)
+        try:
+            target_mean = round(target_sum / float(grouped_df[NROWS].sum()), 2)
+        except ZeroDivisionError as e:
+            msg: str = "This error is usually caused by a cutoff rate that is too low."
+            e.add_note(msg)
+            raise
         main_cats = grouped_df.get_column(cat_var).to_list()
 
         metrics = {
@@ -132,7 +140,7 @@ class CatsScreener(Screener):
 
     def create_tabl(self) -> GT:
         summ = self._summ
-        subtitle = f"{summ.height} columns analysed"
+        subtitle = f"{summ.height} columns analysed. Target cutoff {self.cutoff:.0%}."
         tabl = (
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
@@ -142,7 +150,7 @@ class CatsScreener(Screener):
             .tab_spanner(label="Rows", columns=[NROWS, NROWS_PCT])
             .tab_spanner(label="Target", columns=[TARGET_MEAN, TARGET_PCT])
             .tab_footnote(
-                footnote=f"Target tolerance: {self.target_tol}",
+                footnote=f"Target cutoff: {self.cutoff:.0%}",
                 locations=loc.column_labels(columns=TARGET_PCT),
             )
             .tab_style(

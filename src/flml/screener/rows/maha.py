@@ -139,6 +139,7 @@ class MahaScreener(Screener):
         data = self.data
         data = data.with_columns(pl.lit(scores).alias("maha_score"))
         data = data.with_columns(pl.col("maha_score").gt(cutoff).alias("maha_outl"))
+        data = data.drop("maha_score")
         return data
 
     def create_elbow_plot(self) -> go.Figure:
@@ -156,7 +157,7 @@ class MahaScreener(Screener):
             line_dash="dash",
             line_color="red",
             line_width=2,
-            annotation_text=" Elbow Cutoff",
+            annotation_text=f" Elbow Cutoff {elbow_cutoff}, {elbow_pct}",
             annotation_position="top left",
         )
         fig.add_hline(
@@ -164,38 +165,20 @@ class MahaScreener(Screener):
             line_dash="dot",
             line_color="purple",
             line_width=2,
-            annotation_text=" Target Cutoff",
+            annotation_text=f" Target Cutoff {target_cutoff}, {alpha}",
             annotation_position="top left",
         )
         return fig
 
     def create_tabl(self) -> GT:
         summ = self._summ
-        subtitle = f"date shape {self.data.shape}"
+        subtitle = f"date shape {self.data.shape}. Alpha={self.alpha:.0%}"
         tabl = (
             GT(summ)
             .tab_header(title=self.title, subtitle=subtitle)
             .tab_stub(rowname_col=METHOD)
             .fmt_percent(columns=PCT_VAR, decimals=1)
             .fmt_number(columns=CUTOFF_VAR, decimals=1)
-            # .tab_spanner(label="Statistics", columns=stats_cols)
-            # .tab_footnote(
-            #     footnote=f"Out Of Tolerance: cv <= {self.nzv_tol}",
-            #     locations=loc.column_labels(columns=OOT),
-            # )
-            # .sub_values(columns=OOT, values=False, replacement="-")
-            # .tab_style(
-            #     style=style.fill(color=fill_color),
-            #     locations=loc.body(columns=CV, rows=pl.col(CV).le(self.nzv_tol)),
-            # )
-            # .tab_style(
-            #     style=style.fill(color=fill_color),
-            #     locations=loc.body(columns=OOT, rows=pl.col(OOT).eq(True)),
-            # )
-            # .tab_style(
-            #     style=style.borders(sides=["left"], weight="2px", color="lightgray"),
-            #     locations=loc.body(columns="Q1_Sales"),
-            # )
             .opt_stylize(style=3, color="pink")
         )
 

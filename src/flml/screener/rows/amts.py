@@ -218,7 +218,7 @@ class AmtsScreener(Screener):
         return is_outliers
 
     def create_tabl(self) -> GT:
-        summ = self._summ.select(pl.exclude(K2, K2p, "maha_score"))
+        summ = self._summ.select(pl.exclude(K2, K2p))
         subtitle = f"data shape: {self.data_sel.shape}"
         SKEWED_COLOR: Final[str] = "paleturquoise"
         NOTSKEWED_COLOR: Final[str] = "lightseagreen"

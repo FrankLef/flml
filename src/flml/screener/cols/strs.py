@@ -149,7 +149,7 @@ class StrsScreener(Screener):
                 locations=gt_loc.column_labels(columns=[NVALID, NUNIQ]),
             )
             .tab_footnote(
-                footnote=f"Unique percent <= {self.uniq_tol}",
+                footnote=f"Unique percent <= {self.uniq_tol:.0%}",
                 locations=gt_loc.column_labels(columns=UNIQ_PCT),
             )
             .tab_footnote(
@@ -157,7 +157,7 @@ class StrsScreener(Screener):
                 locations=gt_loc.column_labels(columns=FREQ_RATIO),
             )
             .tab_footnote(
-                footnote=f"Out Of Tolerance: freq_ratio >= {self.freq_tol} & uniq_pct <= {self.uniq_tol}",
+                footnote=f"Out Of Tolerance: freq_ratio >= {self.freq_tol} & uniq_pct <= {self.uniq_tol:.0%}",
                 locations=gt_loc.column_labels(columns=OOT),
             )
             .sub_values(columns=OOT, values=False, replacement="-")
