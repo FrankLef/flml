@@ -48,6 +48,18 @@ class MahaScreener(Screener):
         return msg
 
     @property
+    def mcd_scores(self) -> npt.NDArray[Any]:
+        return self.scores
+
+    @property
+    def target_cutoff(self) -> float:
+        return self.target_values[CUTOFF_VAR]
+
+    @property
+    def elbow_cutoff(self) -> float:
+        return self.elbow_values[CUTOFF_VAR]
+
+    @property
     def elbow_plot(self) -> go.Figure:
         return self.create_elbow_plot()
 
@@ -57,12 +69,15 @@ class MahaScreener(Screener):
         return tabl
 
     def execute(self) -> None:
+        # breakpoint()
         arr = self.impute_missing()
+        # breakpoint()
         self.get_mcd_scores(arr)
+        # breakpoint()
         self.elbow_values = self.get_elbow_values()
         self.target_values = self.get_target_values(alpha=self.alpha)
         self._summ = self.create_summary()
-        self.data = self.set_outliers(cutoff=self.elbow_values[CUTOFF_VAR])
+        # self.data = self.set_outliers(cutoff=self.elbow_values[CUTOFF_VAR])
 
     def create_summary(self) -> pl.DataFrame:
         elbow_info: dict[str, str | float] = {METHOD: "elbow"}
@@ -76,8 +91,11 @@ class MahaScreener(Screener):
 
     def impute_missing(self, method: str = "median") -> npt.NDArray[Any]:
         arr = self.data_sel.fill_nan(None).to_numpy()
+        # breakpoint()
         mmi = MeanMedianImputer(imputation_method=method)
+        # breakpoint()
         mmi.fit(arr)
+        # breakpoint()
         transf_arr = mmi.transform(arr)
         return transf_arr
 
@@ -134,13 +152,13 @@ class MahaScreener(Screener):
         target_values = {CUTOFF_VAR: target_cutoff, PCT_VAR: alpha}
         return target_values
 
-    def set_outliers(self, cutoff: float) -> pl.DataFrame:
-        scores = self.scores
-        data = self.data
-        data = data.with_columns(pl.lit(scores).alias("maha_score"))
-        data = data.with_columns(pl.col("maha_score").gt(cutoff).alias("maha_outl"))
-        data = data.drop("maha_score")
-        return data
+    # def set_outliers(self, cutoff: float) -> pl.DataFrame:
+    #     scores = self.scores
+    #     data = self.data
+    #     data = data.with_columns(pl.lit(scores).alias("maha_score"))
+    #     data = data.with_columns(pl.col("maha_score").gt(cutoff).alias("maha_outl"))
+    #     data = data.drop("maha_score")
+    #     return data
 
     def create_elbow_plot(self) -> go.Figure:
         elbow_cutoff = self.elbow_values[CUTOFF_VAR]
@@ -157,7 +175,7 @@ class MahaScreener(Screener):
             line_dash="dash",
             line_color="red",
             line_width=2,
-            annotation_text=f" Elbow Cutoff {elbow_cutoff}, {elbow_pct}",
+            annotation_text=f" Elbow Cutoff {elbow_cutoff:.1f}, {elbow_pct:.1%}",
             annotation_position="top left",
         )
         fig.add_hline(
@@ -165,7 +183,7 @@ class MahaScreener(Screener):
             line_dash="dot",
             line_color="purple",
             line_width=2,
-            annotation_text=f" Target Cutoff {target_cutoff}, {alpha}",
+            annotation_text=f" Target Cutoff {target_cutoff:.01f}, {alpha:.1%}",
             annotation_position="top left",
         )
         return fig

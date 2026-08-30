@@ -30,7 +30,7 @@ LWR_LIMIT: Final[str] = "lwr_limit"
 UPR_LIMIT: Final[str] = "upr_limit"
 
 
-class AmtsScreener(Screener):
+class UnivScreener(Screener):
     """Find univariate outliers for numerical columns.
 
     Args:
