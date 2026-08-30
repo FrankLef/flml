@@ -17,7 +17,7 @@ def hello(name: str = getlogin()) -> str:
         str: Hello message.
     """
     time_stamp: str = datetime.today().strftime("%Y-%m-%d %H:%M:%S")
-    msg: str = " ".join(["Hello", name, time_stamp])
+    msg: str = " ".join(["✅" + " Hello", name, time_stamp])
     msg = "[cyan]" + msg + "[/cyan]"
     print(msg)
     return msg
